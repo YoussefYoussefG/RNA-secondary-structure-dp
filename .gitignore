@@ -1,0 +1,32 @@
+# Virtual environments & temporary pip folders
+.venv/
+venv/
+rna_venv/
+.pip_tmp/
+pip_tmp/
+
+# Python caches & test artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.coverage
+
+# LaTeX intermediate build files (keep report.tex, references.bib, assets/, figures/, report.pdf)
+report/*.aux
+report/*.bbl
+report/*.blg
+report/*.fdb_latexmk
+report/*.fls
+report/*.log
+report/*.out
+report/*.synctex.gz
+report/*.toc
+report/page_preview*.png
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

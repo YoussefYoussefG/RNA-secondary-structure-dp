@@ -1,0 +1,12 @@
+id,name,category,length,scoring_mode,min_loop_length,status,optimal_score,total_pairs,dot_bracket,runtime_ms,message
+teaching_9nt,1. Small Presentation Example (9 nt),core,9,wobble,3,PASS,3.0,3.0,(((...))),0.04,Verified optimal & non-crossing.
+classic_hairpin_24nt,2. Classic Hairpin Stem-Loop (24 nt),core,24,watson_crick,3,PASS,9.0,9.0,(((((((((......))))))))),0.259,Verified optimal & non-crossing.
+bifurcation_multiloop_28nt,3. Bifurcation / Two-Hairpin Example (28 nt),core,28,watson_crick,3,PASS,8.0,8.0,((((.....))))..((((.....)))),0.296,Verified optimal & non-crossing.
+pre_mirna_hairpin_60nt,4. Biological Pre-miRNA Hairpin (60 nt),core,60,weighted_hbonds,3,PASS,49.0,20.0,(((..((((.(((.(((.(...)))(((...).))))))(((...)).).))))).).).,2.751,Verified optimal & non-crossing.
+yeast_trna_phe_76nt,5. Yeast tRNA-Phe Cloverleaf Sequence (76 nt),core,76,weighted_hbonds,3,PASS,67.0,26.0,..((.(...(((((((((((....).))).))))).(((((((.((((..(....)))))).))).).))))))).,4.906,Verified optimal & non-crossing.
+edge_empty,Edge Case: Empty Input,edge_case,0,watson_crick,3,PASS,,,N/A (Error Raised),0.0,Caught expected ValueError: Input RNA sequence is empty after removing whitespace and FASTA headers.
+edge_invalid_chars,Edge Case: Invalid Characters (AUGX12),edge_case,6,watson_crick,3,PASS,,,N/A (Error Raised),0.0,"Caught expected ValueError: Invalid character(s) in RNA sequence: '1', '2', 'X'. Allowed bases are {A, U, C, G}."
+edge_too_short,Edge Case: Too-Short Sequence (AUG),edge_case,3,watson_crick,3,PASS,0.0,0.0,...,0.008,Verified optimal & non-crossing.
+edge_unpairable,Edge Case: Unpairable Homopolymer (AAAAAAAA),edge_case,8,watson_crick,3,PASS,0.0,0.0,........,0.034,Verified optimal & non-crossing.
+edge_dna_strict_reject,Edge Case: DNA Input 'ATGCGTAC' (Strict RNA Mode),edge_case,8,watson_crick,3,PASS,,,N/A (Error Raised),0.0,"Caught expected ValueError: Invalid character(s) in RNA sequence: 'T'. Allowed bases are {A, U, C, G}. DNA base 'T' detected: enable 'Auto-convert T -> U' to transcribe DNA input into RNA."
+edge_dna_auto_convert,Edge Case: DNA Input 'ATGCGTAC' (Auto-Convert T -> U),edge_case,8,watson_crick,3,PASS,1.0,1.0,..(....),0.042,Auto-converted 2 DNA thymine ('T') bases to RNA uracil ('U').

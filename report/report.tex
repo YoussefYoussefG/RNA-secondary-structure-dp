@@ -1,0 +1,415 @@
+\documentclass[conference]{IEEEtran}
+
+% Core mathematical, algorithmic, tabular, graphic, and hyperlink packages
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage[hidelinks]{hyperref}
+
+% Allow compiling cleanly from either report/ or the project root
+\graphicspath{{./}{report/}}
+
+\hypersetup{
+    pdftitle={RNA Secondary Structure Prediction Using Bottom-Up Interval Dynamic Programming},
+    pdfauthor={Team 4 - SBES 252, Cairo University},
+    pdfsubject={SBES 252 Project 2: Dynamic Programming in Biomedical Applications}
+}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+
+% Helper macro for Page-1 logos with safe framed fallback if an asset is missing
+\newcommand{\reportlogo}[2]{%
+  \IfFileExists{#1}{%
+    \includegraphics[height=1.4cm,keepaspectratio]{#1}%
+  }{%
+    \fbox{\parbox[c][1.4cm][c]{2.3cm}{\centering\scriptsize Missing logo:\\\texttt{#2}}}%
+  }%
+}
+
+\begin{document}
+
+\title{%
+  \vspace{-1.0cm}%
+  \noindent\begin{minipage}[c]{0.17\textwidth}
+    \centering
+    \reportlogo{assets/university_logo.png}{report/assets/university\_logo.png}
+  \end{minipage}%
+  \hfill%
+  \begin{minipage}[c]{0.64\textwidth}
+    \centering
+    {\normalsize\bfseries Cairo University\par}
+    {\footnotesize Faculty of Engineering, Systems and Biomedical Engineering Department (SBES)\par}
+    {\footnotesize SBES 252: Dynamic Programming in Biomedical Applications (Project 2 $|$ Team 4)\par}
+  \end{minipage}%
+  \hfill%
+  \begin{minipage}[c]{0.17\textwidth}
+    \centering
+    \reportlogo{assets/faculty_logo.png}{report/assets/faculty\_logo.png}
+  \end{minipage}\\[0.30em]
+  \rule{\textwidth}{0.5pt}\\[0.55em]
+  {\LARGE RNA Secondary Structure Prediction Using Bottom-Up Interval Dynamic Programming}%
+}
+
+\author{%
+  \IEEEauthorblockN{%
+    \textbf{Team 4}\\[0.25em]
+    Omar Nasser (Code: 1210267),~
+    Youssef Waseem (Code: 1210345),\\
+    Youssef Gamal (Code: 2200005),~
+    Seif Al Shaer (Code: 1200324)%
+  }%
+  \IEEEauthorblockA{%
+    Systems and Biomedical Engineering Department (SBES), Faculty of Engineering, Cairo University\\
+    SBES 252: Dynamic Programming in Biomedical Applications (Project 2)%
+  }%
+}
+
+\maketitle
+
+\begin{abstract}
+Ribonucleic acid (RNA) molecules perform vital regulatory, catalytic, and structural roles driven by intramolecular base pairing. Because experimental structure determination by crystallography or cryo-electron microscopy is costly and slow, computational folding algorithms are essential in bioinformatics. This report presents the design, formal verification, and experimental evaluation of a Bottom-Up Interval Dynamic Programming (DP) engine implementing the Nussinov and Weighted Nussinov algorithms for pseudoknot-free RNA secondary structure prediction. Our system supports canonical Watson-Crick, G-U wobble, and hydrogen-bond weighted scoring under a configurable minimum hairpin loop length ($L_{\min}$), paired with iterative stack backtracking, programmatic invariant verification, and a four-tab Streamlit interface. Across 432 randomized brute-force stress trials ($n \le 12$), the solver achieves 100\% exact optimality, passes all 11 curated biological and edge-case tests, folds 76-nt yeast $\mathrm{tRNA}^{\mathrm{Phe}}$ in 6.81~ms, and exhibits empirical $O(n^3)$ scaling ($R^2 = 0.9932$).
+\end{abstract}
+
+\begin{IEEEkeywords}
+RNA secondary structure prediction, Nussinov algorithm, interval dynamic programming, hydrogen-bond scoring, bioinformatics, computational biology.
+\end{IEEEkeywords}
+
+% =============================================================================
+\section{Biomedical Problem Description}
+% =============================================================================
+Ribonucleic acid (RNA) is far more than a passive intermediary carrying genetic information from DNA to ribosomes. Non-coding RNAs, including transfer RNAs (tRNAs), ribosomal RNAs (rRNAs), microRNAs (miRNAs), and riboswitches, perform direct catalytic, translational, and gene-regulatory functions across all domains of life \cite{kozomara2019mirbase,kalvari2021rfam}. Unlike double-stranded genomic DNA, cellular RNA is predominantly single-stranded and folds back onto itself through intramolecular hydrogen bonding between complementary ribonucleotides: Adenine (A) with Uracil (U), Guanine (G) with Cytosine (C), and the non-canonical wobble pair Guanine (G) with Uracil (U).
+
+The resulting collection of base pairs defines the \textit{secondary structure} of the RNA, forming recognizable structural motifs such as hairpin stem-loops, internal loops, bulges, and multibranch junctions. These motifs govern molecular function directly. For example, precursor microRNAs (pre-miRNAs) must fold into characteristic stem-loop hairpins to be recognized and cleaved by the Dicer endonuclease during post-transcriptional gene silencing \cite{kozomara2019mirbase}. Similarly, transfer RNAs adopt a conserved cloverleaf secondary structure that folds into an L-shaped tertiary architecture required for accurate codon-anticodon decoding on the ribosome \cite{kim1974three}.
+
+Determining RNA three-dimensional and secondary structures experimentally via X-ray crystallography, nuclear magnetic resonance (NMR) spectroscopy, or cryo-electron microscopy remains expensive, labor-intensive, and low-throughput compared with modern high-throughput RNA sequencing. Consequently, accurate and efficient computational algorithms for predicting RNA secondary structure directly from primary nucleotide sequences are fundamental tools in biomedical engineering, structural genomics, and RNA therapeutic design.
+
+% =============================================================================
+\section{Related Work}
+% =============================================================================
+Computational prediction of RNA secondary structure originated with combinatorial base-pair maximization. Nussinov et al. \cite{nussinov1978algorithms} formulated the problem of finding a maximum-cardinality set of non-crossing base pairs using interval dynamic programming in $O(n^3)$ time and $O(n^2)$ space, and subsequently demonstrated its practical application to single-stranded biological RNA folding \cite{nussinov1980fast}. Although elegant and exact for base-pair maximization, the unweighted Nussinov model treats all base pairs equally and ignores sequence-dependent base-stacking interactions and loop destabilization entropies.
+
+To capture biophysical realism, Zuker and Stiegler \cite{zuker1981optimal} extended interval dynamic programming to compute the Minimum Free Energy (MFE) structure under the nearest-neighbor thermodynamic model, where free-energy increments depend on adjacent stacked base pairs, hairpin loop sizes, internal loops, and multiloop initiation penalties \cite{turner2010nndb}. This thermodynamic DP paradigm underpins widely adopted software suites including Mfold \cite{zuker2003mfold} and the ViennaRNA Package 2.0 \cite{lorenz2011viennarna}, which further supports partition-function base-pair probability matrices while retaining $O(n^3)$ time complexity for pseudoknot-free structures.
+
+Allowing general crossing base pairs (pseudoknots) breaks the independent interval decomposition of standard Nussinov and Zuker recurrences. Rivas and Eddy \cite{rivas1999dynamic} introduced an exact dynamic programming algorithm for a broad class of pseudoknotted structures at the expense of $O(n^6)$ time and $O(n^4)$ space complexity, restricting routine use to short sequences. More recently, hybrid machine learning frameworks such as MXfold2 \cite{sato2021mxfold2} combine deep neural networks with thermodynamic dynamic programming to improve cross-family generalization while still relying on exact interval DP inference to guarantee valid nested RNA structures. Meanwhile, curated repositories such as miRBase \cite{kozomara2019mirbase} and Rfam \cite{kalvari2021rfam} supply standardized biological benchmarks for evaluating folding algorithms.
+
+% =============================================================================
+\section{Formal Problem Definition}
+% =============================================================================
+Let $S = s_0 s_1 \cdots s_{n-1}$ be a finite RNA sequence of length $n \ge 1$ over the ribonucleotide alphabet $\Sigma = \{\mathrm{A}, \mathrm{U}, \mathrm{C}, \mathrm{G}\}$. A \textit{secondary structure} on $S$ is a set of index pairs $M \subseteq \{(i, j) \mid 0 \le i < j < n\}$ satisfying four formal constraints:
+
+\begin{enumerate}
+  \item \textbf{Unique Matching (Monogamy):} Every nucleotide index participates in at most one base pair; that is, for any distinct $(i_1, j_1), (i_2, j_2) \in M$, $\{i_1, j_1\} \cap \{i_2, j_2\} = \emptyset$.
+  \item \textbf{Valid Complementary Pairing:} Every $(i, j) \in M$ must have positive pairing weight $w(s_i, s_j) > 0$ under the selected scoring scheme.
+  \item \textbf{Minimum Hairpin Loop Length:} Because the sugar-phosphate backbone cannot bend sharply onto itself without steric clash, every pair $(i, j) \in M$ must satisfy
+  \begin{equation}
+    j - i > L_{\min}, \qquad L_{\min} \in \mathbb{Z}_{\ge 0},
+    \label{eq:min_loop}
+  \end{equation}
+  where $L_{\min} = 3$ is the standard biological default (requiring at least three unpaired nucleotides strictly between $i$ and $j$).
+  \item \textbf{Non-Crossing (Pseudoknot-Free) Condition:} For any two pairs $(i_1, j_1), (i_2, j_2) \in M$ with $i_1 < i_2$, the intervals must be either strictly disjoint ($j_1 < i_2$) or strictly nested ($j_2 < j_1$). Crossing configurations $i_1 < i_2 < j_1 < j_2$ are forbidden.
+\end{enumerate}
+
+\subsection{Scoring Schemes and Objective Function}
+We generalize the classic Nussinov objective via three selectable symmetric weight functions $w: \Sigma \times \Sigma \to \mathbb{Z}_{\ge 0}$:
+\begin{itemize}
+  \item \textbf{Watson-Crick} (\texttt{watson\_crick}): $w(\mathrm{A},\mathrm{U}) = w(\mathrm{G},\mathrm{C}) = 1$, all other pairs $0$.
+  \item \textbf{Wobble} (\texttt{wobble}): $w(\mathrm{A},\mathrm{U}) = w(\mathrm{G},\mathrm{C}) = w(\mathrm{G},\mathrm{U}) = 1$, all other pairs $0$.
+  \item \textbf{Weighted H-Bonds} (\texttt{weighted\_hbonds}): $w(\mathrm{G},\mathrm{C}) = 3$, $w(\mathrm{A},\mathrm{U}) = 2$, $w(\mathrm{G},\mathrm{U}) = 1$, reflecting relative hydrogen-bond stability.
+\end{itemize}
+Let $\mathcal{V}(S, w, L_{\min})$ denote the set of all valid secondary structures satisfying Constraints 1 through 4. The optimization objective is to find an optimal valid structure $M^* \in \mathcal{V}(S, w, L_{\min})$ maximizing the total score:
+\begin{equation}
+  \mathrm{OPT}(S) = \max_{M \in \mathcal{V}(S, w, L_{\min})} \sum_{(i, j) \in M} w(s_i, s_j).
+  \label{eq:objective}
+\end{equation}
+
+\subsection{Applicability of Dynamic Programming}
+Two structural properties guarantee that dynamic programming solves (\ref{eq:objective}) exactly:
+\begin{itemize}
+  \item \textbf{Optimal Substructure:} Consider any optimal valid structure $M^*$ on subinterval $S[i..j]$. Because pairs cannot cross, any pair $(i, j) \in M^*$ partitions the remaining pairs strictly inside $S[i+1..j-1]$; conversely, if $(i, j) \notin M^*$, either $i$ is unpaired (reducing to $S[i+1..j]$), $j$ is unpaired (reducing to $S[i..j-1]$), or $M^*$ splits cleanly at some boundary $k \in (i, j)$ into independent non-crossing subproblems on $S[i..k]$ and $S[k+1..j]$. By a standard cut-and-paste argument, the restriction of $M^*$ to every subinterval must itself be optimal on that subinterval.
+  \item \textbf{Overlapping Subproblems:} A naive recursive decomposition repeatedly evaluates the exact same contiguous subintervals $[i..j]$ across exponentially many bifurcation paths. Because only $\binom{n+1}{2} = \Theta(n^2)$ distinct subintervals exist, tabulating each interval once eliminates redundant recomputation.
+\end{itemize}
+
+% =============================================================================
+\section{Dynamic Programming Formulation}
+% =============================================================================
+\subsection{Subproblem Definition and Base Cases}
+For every $0 \le i, j < n$, define $\mathrm{dp}[i][j]$ as the maximum achievable pairing score over all valid non-crossing structures restricted to subsequence $S[i..j]$. By Constraint~3, any subinterval with $j - i \le L_{\min}$ (including empty intervals $i > j$ and single nucleotides $i = j$) cannot contain any valid base pair, yielding the base cases:
+\begin{equation}
+  \mathrm{dp}[i][j] = 0 \qquad \forall\, (i, j) \text{ such that } j - i \le L_{\min}.
+  \label{eq:base_cases}
+\end{equation}
+
+\subsection{Recurrence Relation}
+For every subinterval $(i, j)$ with $j - i > L_{\min}$, the optimal score satisfies the four-case interval DP recurrence:
+\begin{equation}
+  \mathrm{dp}[i][j] = \max
+  \begin{cases}
+    \mathrm{dp}[i+1][j] & \text{(}i\text{ unpaired)},\\[2pt]
+    \mathrm{dp}[i][j-1] & \text{(}j\text{ unpaired)},\\[2pt]
+    \mathrm{dp}[i+1][j-1] + w(s_i, s_j) & \text{if } w(s_i, s_j) > 0,\\[2pt]
+    \displaystyle\max_{i < k < j} \bigl(\mathrm{dp}[i][k] + \mathrm{dp}[k+1][j]\bigr) & \text{(bifurcation at }k\text{)}.
+  \end{cases}
+  \label{eq:recurrence}
+\end{equation}
+Notice that when $L_{\min} = 0$ and $j = i + 1$, the term $\mathrm{dp}[i+1][j-1] = \mathrm{dp}[j][i] = 0$ holds automatically from (\ref{eq:base_cases}), so Case~3 remains exact even for adjacent complementary bases.
+
+\subsection{Bottom-Up Fill Order and Pseudocode}
+Every right-hand term in (\ref{eq:recurrence}) depends strictly on subintervals of smaller span $j' - i' < j - i$. Therefore, filling the upper-triangular matrix diagonally by increasing span $s = j - i$ from $L_{\min} + 1$ to $n - 1$ guarantees that all subproblem dependencies are resolved prior to evaluation. Algorithms~\ref{alg:dp_fill} and \ref{alg:backtrack} summarize our bottom-up DP solver and iterative stack-based backtracker. Using an explicit stack avoids recursion-depth limits on long RNA molecules while recording every decision (\texttt{PAIR}, \texttt{SKIP\_LEFT}, \texttt{SKIP\_RIGHT}, \texttt{BIFURCATE}, or \texttt{BASE\_CASE}) for diagnostic visualization.
+
+\begin{algorithm}[t]
+\caption{Bottom-Up Nussinov Interval DP Table Construction}
+\label{alg:dp_fill}
+\begin{algorithmic}[1]
+\Require RNA sequence $S[0..n-1]$, weight function $w$, min loop $L_{\min} \ge 0$
+\Ensure Upper-triangular DP table $\mathrm{dp}[0..n-1][0..n-1]$
+\State Initialize $\mathrm{dp}[i][j] \gets 0$ for all $0 \le i, j < n$
+\For{$s \gets L_{\min} + 1$ \textbf{to} $n - 1$} \Comment{Increasing interval span}
+  \For{$i \gets 0$ \textbf{to} $n - 1 - s$}
+    \State $j \gets i + s$
+    \State $\text{best} \gets \max(\mathrm{dp}[i+1][j],\; \mathrm{dp}[i][j-1])$
+    \If{$w(S[i], S[j]) > 0$}
+      \State $\text{best} \gets \max(\text{best},\; \mathrm{dp}[i+1][j-1] + w(S[i], S[j]))$
+    \EndIf
+    \For{$k \gets i + 1$ \textbf{to} $j - 1$} \Comment{Bifurcation check}
+      \State $\text{best} \gets \max(\text{best},\; \mathrm{dp}[i][k] + \mathrm{dp}[k+1][j])$
+    \EndFor
+    \State $\mathrm{dp}[i][j] \gets \text{best}$
+  \EndFor
+\EndFor
+\State \Return $\mathrm{dp}$
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[t]
+\caption{Iterative Stack Backtracking and Trace Recording}
+\label{alg:backtrack}
+\begin{algorithmic}[1]
+\Require Sequence $S$, DP table $\mathrm{dp}$, weight $w$, min loop $L_{\min}$
+\Ensure Sorted pair list $M$, dot-bracket string $D$, step log $\mathcal{T}$
+\State $M \gets []$, $\mathcal{T} \gets []$, $\text{stack} \gets [(0, n - 1)]$
+\While{$\text{stack}$ is not empty}
+  \State $(i, j) \gets \text{stack.pop}()$
+  \If{$i > j$ \textbf{or} $j - i \le L_{\min}$}
+    \State Append \texttt{BASE\_CASE} at $(i, j)$ to $\mathcal{T}$; \textbf{continue}
+  \EndIf
+  \State $v \gets \mathrm{dp}[i][j]$;\quad $p \gets w(S[i], S[j])$
+  \If{$p > 0$ \textbf{and} $v = \mathrm{dp}[i+1][j-1] + p$}
+    \State Append $(i, j)$ to $M$; log \texttt{PAIR} in $\mathcal{T}$
+    \If{$i + 1 \le j - 1$} $\text{stack.push}((i+1, j-1))$ \EndIf
+  \ElsIf{$v = \mathrm{dp}[i+1][j]$}
+    \State Log \texttt{SKIP\_LEFT} in $\mathcal{T}$; $\text{stack.push}((i+1, j))$
+  \ElsIf{$v = \mathrm{dp}[i][j-1]$}
+    \State Log \texttt{SKIP\_RIGHT} in $\mathcal{T}$; $\text{stack.push}((i, j-1))$
+  \Else
+    \State Find $k \in (i, j)$ where $v = \mathrm{dp}[i][k] + \mathrm{dp}[k+1][j]$
+    \State Log \texttt{BIFURCATE} at $k$ in $\mathcal{T}$
+    \State $\text{stack.push}((k+1, j))$; $\text{stack.push}((i, k))$
+  \EndIf
+\EndWhile
+\State Sort $M$ by left index $i$; build dot-bracket $D$ from $M$
+\State \Return $(M, D, \mathcal{T})$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Walkthrough of the 9-nt Teaching Example}
+To illustrate Algorithms~\ref{alg:dp_fill} and \ref{alg:backtrack}, consider the 9-nt sequence $S = \texttt{GGGAAAUCC}$ under \texttt{weighted\_hbonds} scoring ($w(\mathrm{G},\mathrm{C}) = 3$, $w(\mathrm{A},\mathrm{U}) = 2$, $w(\mathrm{G},\mathrm{U}) = 1$) with $L_{\min} = 3$, visualized in Fig.~\ref{fig:dp_trace}. All cells with $j - i \le 3$ are initialized to $0$. At span $s = 4$, cell $(2, 6)$ compares $S[2] = \mathrm{G}$ and $S[6] = \mathrm{U}$, forming a wobble pair of weight $+1$, so $\mathrm{dp}[2][6] = \mathrm{dp}[3][5] + 1 = 1$. At span $s = 6$, cell $(1, 7)$ pairs $(1:\mathrm{G}, 7:\mathrm{C})$ with weight $+3$, yielding $\mathrm{dp}[1][7] = \mathrm{dp}[2][6] + 3 = 4$. Finally, at span $s = 8$, cell $(0, 8)$ pairs $(0:\mathrm{G}, 8:\mathrm{C})$ with weight $+3$, reaching $\mathrm{dp}[0][8] = \mathrm{dp}[1][7] + 3 = 7$.
+
+Backtracking starts at $(0, 8)$ and traces four exact steps highlighted in Fig.~\ref{fig:dp_trace}: (1) \texttt{PAIR} $(0:\mathrm{G}, 8:\mathrm{C})$ ($+3$), moving to $(1, 7)$; (2) \texttt{PAIR} $(1:\mathrm{G}, 7:\mathrm{C})$ ($+3$), moving to $(2, 6)$; (3) \texttt{PAIR} $(2:\mathrm{G}, 6:\mathrm{U})$ ($+1$), moving to $(3, 5)$; and (4) \texttt{BASE\_CASE} at $(3, 5)$ since $5 - 3 = 2 \le 3$. Reconstructing the dot-bracket notation yields \texttt{(((...)))} with verified total score $3 + 3 + 1 = 7$. Under strict \texttt{watson\_crick} scoring, pair $(2, 6)$ is disallowed, reducing the optimal structure to \texttt{((.....))} with score $2$.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/fig1_dp_table_trace.png}
+  \caption{Upper-triangular DP matrix and highlighted backtracking path for the 9-nt teaching sequence \texttt{GGGAAAUCC} under \texttt{weighted\_hbonds} scoring ($L_{\min} = 3$). Red borders mark \texttt{PAIR} transitions at $(0,8)$, $(1,7)$, and $(2,6)$, terminating at the dotted \texttt{BASE\_CASE} cell $(3,5)$ to produce \texttt{(((...)))} with optimal score $7$.}
+  \label{fig:dp_trace}
+\end{figure}
+
+% =============================================================================
+\section{Correctness Argument}
+% =============================================================================
+We prove that Algorithm~\ref{alg:dp_fill} computes the exact optimal score for every subinterval and that Algorithm~\ref{alg:backtrack} reconstructs a feasible non-crossing structure attaining that score.
+
+\begin{theorem}[Optimality of the Interval DP Table]
+For every $0 \le i, j < n$, let $\mathrm{OPT}(i, j)$ denote the maximum score of a valid non-crossing secondary structure on $S[i..j]$ satisfying Constraints~1--4. After Algorithm~\ref{alg:dp_fill} terminates, $\mathrm{dp}[i][j] = \mathrm{OPT}(i, j)$ for all $0 \le i, j < n$.
+\end{theorem}
+
+\begin{IEEEproof}
+We proceed by strong induction on the interval span $L = j - i$.
+
+\textit{Base cases ($L \le L_{\min}$):} Whenever $j - i \le L_{\min}$, no index pair $(u, v)$ with $i \le u < v \le j$ can satisfy $v - u > L_{\min}$. Hence the only valid structure on $S[i..j]$ is $M = \emptyset$ with score $0$. By (\ref{eq:base_cases}), $\mathrm{dp}[i][j] = 0 = \mathrm{OPT}(i, j)$.
+
+\textit{Inductive hypothesis:} Fix an integer $L > L_{\min}$ and assume that $\mathrm{dp}[i'][j'] = \mathrm{OPT}(i', j')$ holds for all subintervals $(i', j')$ with span $j' - i' < L$.
+
+\textit{Inductive step:} Consider any interval $(i, j)$ with $j - i = L$. We establish equality via two inequalities.
+
+\textit{Part 1 ($\mathrm{dp}[i][j] \le \mathrm{OPT}(i, j)$):} Each of the four candidate values in (\ref{eq:recurrence}) corresponds to constructing a valid non-crossing structure on $S[i..j]$ from strictly shorter subintervals: leaving $i$ or $j$ unpaired preserves validity; adding $(i, j)$ (when $w(s_i, s_j) > 0$ and $j - i = L > L_{\min}$) around an optimal structure on $S[i+1..j-1]$ introduces no crossings or duplicate endpoints; and taking the disjoint union of optimal structures on $S[i..k]$ and $S[k+1..j]$ for any $i < k < j$ preserves monogamy, loop length, and non-crossing order. By the inductive hypothesis, every candidate equals the score of a valid structure in $\mathcal{V}(S[i..j], w, L_{\min})$, so $\mathrm{dp}[i][j] \le \mathrm{OPT}(i, j)$.
+
+\textit{Part 2 ($\mathrm{OPT}(i, j) \le \mathrm{dp}[i][j]$):} Let $M^*$ be an optimal valid structure on $S[i..j]$ with score $\mathrm{OPT}(i, j)$. Exhaustively consider the status of endpoints $i$ and $j$ in $M^*$:
+\begin{itemize}
+  \item If $i$ is unpaired in $M^*$, then $M^*$ is valid on $S[i+1..j]$, so $\mathrm{OPT}(i, j) \le \mathrm{OPT}(i+1, j) = \mathrm{dp}[i+1][j] \le \mathrm{dp}[i][j]$.
+  \item If $j$ is unpaired in $M^*$, then $M^*$ is valid on $S[i..j-1]$, so $\mathrm{OPT}(i, j) \le \mathrm{OPT}(i, j-1) = \mathrm{dp}[i][j-1] \le \mathrm{dp}[i][j]$.
+  \item If $(i, j) \in M^*$, then $w(s_i, s_j) > 0$ and $M^* \setminus \{(i, j)\}$ is a valid structure on $S[i+1..j-1]$; thus $\mathrm{OPT}(i, j) \le \mathrm{OPT}(i+1, j-1) + w(s_i, s_j) = \mathrm{dp}[i+1][j-1] + w(s_i, s_j) \le \mathrm{dp}[i][j]$.
+  \item Otherwise, $i$ is paired with some $k$ ($i < k < j$) and $j$ is paired with some $r$ ($i < r < j$). By the non-crossing constraint, no pair in $M^*$ can connect an index in $[i..k]$ with an index in $[k+1..j]$ (otherwise it would cross $(i, k)$). Hence $M^*$ partitions cleanly into disjoint valid structures $M_1^*$ on $S[i..k]$ and $M_2^*$ on $S[k+1..j]$, giving $\mathrm{OPT}(i, j) \le \mathrm{OPT}(i, k) + \mathrm{OPT}(k+1, j) = \mathrm{dp}[i][k] + \mathrm{dp}[k+1][j] \le \mathrm{dp}[i][j]$.
+\end{itemize}
+Combining Parts~1 and 2 yields $\mathrm{dp}[i][j] = \mathrm{OPT}(i, j)$. By induction, $\mathrm{dp}[0][n-1] = \mathrm{OPT}(S)$.
+\end{IEEEproof}
+
+\begin{theorem}[Validity of Stack Backtracking]
+Algorithm~\ref{alg:backtrack} terminates and outputs a valid non-crossing structure $M \in \mathcal{V}(S, w, L_{\min})$ whose total score equals $\mathrm{dp}[0][n-1]$.
+\end{theorem}
+
+\begin{IEEEproof}
+Every non-base step popped from the stack replaces an interval $(i, j)$ with strictly smaller disjoint subintervals ($(i+1, j-1)$, $(i+1, j)$, $(i, j-1)$, or disjoint $[i..k]$ and $[k+1..j]$), guaranteeing finite termination and mutual disjointness of all active intervals on the stack. Because $(i, j)$ is added to $M$ only when $j - i > L_{\min}$ and $w(S[i], S[j]) > 0$, and its recursive subproblem is confined strictly to $[i+1..j-1]$, no pair can cross $(i, j)$ or reuse indices $i$ or $j$. Finally, at every popped interval $(i, j)$, by (\ref{eq:recurrence}) at least one branch matches $\mathrm{dp}[i][j]$ exactly; summing the additive weights along the decomposition tree telescopes directly to $\sum_{(u,v)\in M} w(S[u], S[v]) = \mathrm{dp}[0][n-1]$.
+\end{IEEEproof}
+
+% =============================================================================
+\section{Complexity Analysis}
+% =============================================================================
+\subsection{Time Complexity Derivation}
+In Algorithm~\ref{alg:dp_fill}, the outer loop iterates over interval span $s = j - i$ from $L_{\min} + 1$ to $n - 1$, and the inner loop iterates over $n - s$ start positions $i \in [0, n - 1 - s]$. For each subproblem $(i, j)$, Cases~1--3 require $O(1)$ operations, while the bifurcation loop evaluates $k \in \{i+1, \dots, j-1\}$, performing $s - 1$ additions and comparisons. The exact count of inner bifurcation iterations is:
+\begin{align}
+  T_{\text{bif}}(n) &= \sum_{s = L_{\min} + 1}^{n - 1} (n - s)(s - 1) \nonumber \\
+  &\le \sum_{s = 1}^{n - 1} \bigl(n s - s^2\bigr)
+   = n \frac{(n - 1)n}{2} - \frac{(n - 1)n(2n - 1)}{6} \nonumber \\
+  &= \frac{n^3 - n}{6} = \Theta(n^3).
+  \label{eq:time_sum}
+\end{align}
+Including the $O(n^2)$ initialization and constant-time checks per cell yields an overall DP table construction time of $O(n^3)$ (tightly $\Theta(n^3)$ for fixed $L_{\min} \ll n$).
+
+\subsection{Space and Backtracking Complexity}
+Storing the $n \times n$ integer matrix $\mathrm{dp}$ requires $\Theta(n^2)$ memory (half of which is the active upper triangle). The backtracking stack holds at most $n$ disjoint subintervals simultaneously, so auxiliary space is $O(n)$, leaving total space complexity at $O(n^2)$. During backtracking (Algorithm~\ref{alg:backtrack}), the decomposition tree visits at most $2n - 1$ intervals; checking Cases~1--3 takes $O(1)$ per node, while a \texttt{BIFURCATE} node scans at most $O(n)$ candidate split points $k$. Hence backtracking runs in $O(n)$ time for pure stem-loop structures without bifurcations and $O(n^2)$ worst-case time when bifurcations occur (dominated by the $O(n^3)$ DP fill).
+
+\subsection{Comparison Against Brute-Force Search}
+Without dynamic programming, enumerating all valid non-crossing structures over length $n$ grows asymptotically with the Motzkin numbers $M_n \sim \sqrt{\frac{3}{4\pi n^3}}\,3^n$ when all pairs are permitted, and remains exponential $\Omega(c^n)$ ($c > 1.7$) on typical RNA sequences. Dynamic programming thus reduces an intractable exponential search space into a polynomial $O(n^3)$ computation capable of folding 100-nt RNAs in milliseconds.
+
+% =============================================================================
+\section{Experimental Analysis}
+% =============================================================================
+\subsection{Implementation and Experimental Setup}
+All experiments were executed using our modular Python~3.12 implementation (\texttt{src/nussinov\_dp.py}, \texttt{src/datasets.py}, and \texttt{src/experiments.py}) on Ubuntu Linux with NumPy, Pandas, Matplotlib, Pytest, and a four-tab Streamlit GUI (\texttt{app.py}). Every predicted structure passes an automated $O(n)$ stack verifier (\texttt{verify\_structure()}) confirming index bounds, monogamy, $j - i > L_{\min}$, absence of pseudoknots, and exact equality between summed pair weights and $\mathrm{dp}[0][n-1]$.
+
+\begin{table*}[t]
+\centering
+\caption{Experimental Results on Curated Pedagogical, Engineered, and Biological RNA Sequences ($L_{\min} = 3$)}
+\label{tab:core_cases}
+\begin{tabular}{@{}lccccccccl@{}}
+\toprule
+\textbf{Test Case} & \textbf{$n$} & \textbf{Scoring Mode} & \textbf{Score} & \textbf{Pairs} & \textbf{G-C} & \textbf{A-U} & \textbf{G-U} & \textbf{Time (ms)} & \textbf{Predicted Dot-Bracket (Truncated if $n > 30$)} \\
+\midrule
+Small Teaching Example & 9  & \texttt{watson\_crick}    & 2  & 2  & 2  & 0  & 0 & 0.061 & \texttt{((.....))} \\
+Small Teaching Example & 9  & \texttt{wobble}           & 3  & 3  & 2  & 0  & 1 & 0.040 & \texttt{(((...)))} \\
+Small Teaching Example & 9  & \texttt{weighted\_hbonds} & 7  & 3  & 2  & 0  & 1 & 0.041 & \texttt{(((...)))} \\
+Classic Hairpin Stem-Loop & 24 & \texttt{watson\_crick} & 9  & 9  & 6  & 3  & 0 & 0.748 & \texttt{(((((((((......)))))))))} \\
+Two-Hairpin Bifurcation & 28 & \texttt{watson\_crick}   & 8  & 8  & 8  & 0  & 0 & 1.098 & \texttt{((((.....))))..((((.....))))} \\
+Pre-miRNA Hairpin (let-7-like) & 60 & \texttt{weighted\_hbonds} & 49 & 20 & 9  & 11 & 0 & 6.707 & \texttt{(((..((((.(((.(((.(...)))(((...).))...} \\
+Yeast $\mathrm{tRNA}^{\mathrm{Phe}}$ & 76 & \texttt{weighted\_hbonds} & 67 & 26 & 16 & 9  & 1 & 6.813 & \texttt{..((.(...(((((((((((....).))).)))))...} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/fig2_arc_diagram.png}
+  \caption{2D RNA secondary structure arc diagram generated by our solver for the 24-nt Classic Hairpin Stem-Loop (\texttt{GGGCUAAGCAAAAAAGCUUAGCCC}, \texttt{watson\_crick}, $L_{\min} = 3$). Arcs are color-coded by pair type (6 royal-blue G-C pairs and 3 emerald A-U pairs), enclosing a 6-nt unpaired poly-A apical loop with zero crossing arcs.}
+  \label{fig:arc_diagram}
+\end{figure*}
+
+\subsection{Core Biological and Pedagogical Test Cases}
+Table~\ref{tab:core_cases} reports verified outputs across five diverse curated sequences. On the 9-nt teaching sequence \texttt{GGGAAAUCC}, enabling G-U wobble pairing unlocks the innermost pair $(2, 6)$, increasing pairs from 2 to 3 and raising the weighted H-bond score to 7. On the 24-nt Classic Hairpin (\texttt{GGGCUAAGCAAAAAAGCUUAGCCC}), the solver recovers all 9 canonical stem pairs (6 G-C and 3 A-U) enclosing the 6-nt loop in 0.748~ms, as rendered in Fig.~\ref{fig:arc_diagram}.
+
+To verify the bifurcation transition explicitly, the 28-nt sequence \texttt{GGGGAAAAACCCCAACCCCAAAAAGGGG} places two complementary domains separated by an \texttt{AA} linker so that global outer nesting is blocked by non-crossing constraints. The solver achieves the maximum possible 8 G-C pairs (\texttt{((((.....))))..((((.....))))}) in 1.098~ms while logging an explicit \texttt{BIFURCATE} split in the backtracking trace. On longer biological RNAs, the 60-nt let-7-like pre-miRNA folds into 20 pairs (score 49, 2 bifurcations) in 6.707~ms, and the 76-nt yeast $\mathrm{tRNA}^{\mathrm{Phe}}$ sequence \cite{kim1974three} achieves 26 pairs (16 G-C, 9 A-U, 1 G-U, score 67) in 6.813~ms.
+
+\subsection{Edge Cases, Error Handling, and Brute-Force Stress Testing}
+Table~\ref{tab:edge_cases} summarizes input sanitization, boundary-condition tests, and our independent optimality stress test implemented in \texttt{tests/test\_nussinov.py}. Invalid inputs (empty strings, non-RNA symbols such as \texttt{AUGX12}, and DNA sequences containing \texttt{T} under strict RNA mode) raise descriptive \texttt{ValueError} exceptions; enabling DNA auto-transcription converts \texttt{ATGCGTAC} to \texttt{AUGCGUAC} with a user notice and folds it validly to \texttt{..(....)} (score 1). Boundary sequences that are too short (\texttt{AUG}, $n = 3 \le L_{\min}$) or unpairable (\texttt{AAAAAAAA}) return score $0$ and all-dot structures without errors.
+
+To guarantee mathematical exactness beyond hand-crafted examples, we built an independent recursive brute-force oracle (\texttt{brute\_force\_max\_score}) with zero memoization and evaluated 432 random RNA sequences spanning $n \in [1, 12]$, all 3 scoring modes, and $L_{\min} \in \{0, 1, 2, 3\}$. Every single trial matched \texttt{solve\_nussinov} with 100\% score agreement and passed structural verification (\texttt{pytest -v}: 32/32 test items passed).
+
+\begin{table}[t]
+\centering
+\caption{Edge-Case Validation and Brute-Force Optimality Verification}
+\label{tab:edge_cases}
+\begin{tabular}{@{}p{2.35cm}p{4.35cm}c@{}}
+\toprule
+\textbf{Test Scenario} & \textbf{Observed Behavior / Verification} & \textbf{Status} \\
+\midrule
+Empty string (\texttt{""}) & Raises \texttt{ValueError} (empty sequence) & PASS \\
+Invalid chars (\texttt{AUGX12}) & Raises \texttt{ValueError} listing \texttt{'1','2','X'} & PASS \\
+Too short (\texttt{AUG}, $L_{\min}=3$) & Score $0$, 0 pairs, \texttt{...} (0.010~ms) & PASS \\
+Unpairable (\texttt{AAAAAAAA}) & Score $0$, 0 pairs, \texttt{........} (0.036~ms) & PASS \\
+DNA strict (\texttt{ATGCGTAC}) & Raises \texttt{ValueError} with \texttt{T}$\to$\texttt{U} hint & PASS \\
+DNA convert (\texttt{ATGCGTAC}) & Converts 2 \texttt{T}$\to$\texttt{U}, score $1$, \texttt{..(....)} & PASS \\
+Brute-force stress ($n \le 12$) & 432/432 random trials match DP 100\% & PASS \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/fig3_param_comparison.png}
+  \caption{Parameter sensitivity on 76-nt yeast $\mathrm{tRNA}^{\mathrm{Phe}}$ across all three scoring modes and minimum hairpin loop lengths $L_{\min} \in \{0, \dots, 5\}$. Panel (a) shows optimal DP scores; Panel (b) shows total base-pair counts, illustrating how \texttt{weighted\_hbonds} prioritizes stronger G-C pairs over weaker G-U wobbles.}
+  \label{fig:param_comparison}
+\end{figure*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/fig4_runtime_scaling.png}
+  \caption{Empirical runtime scaling of the Bottom-Up Nussinov DP solver for $n = 10$ to $100$ (5 random repeats per length, \texttt{weighted\_hbonds}, $L_{\min} = 3$). Left: measured mean runtime ($\pm 1\sigma$) vs. least-squares fitted $c \cdot n^3$ curve ($R^2 = 0.9932$). Right: log-log scaling converging toward theoretical slope $3.0$.}
+  \label{fig:runtime_scaling}
+\end{figure*}
+
+\subsection{Parameter Sensitivity Analysis}
+Fig.~\ref{fig:param_comparison} compares optimal scores and total pair counts on 76-nt yeast $\mathrm{tRNA}^{\mathrm{Phe}}$ across all 18 combinations of scoring mode and $L_{\min} \in \{0, \dots, 5\}$. Two quantitative trends stand out:
+\begin{enumerate}
+  \item \textbf{Monotonicity in $L_{\min}$:} Tightening the steric loop constraint from $L_{\min} = 0$ to $L_{\min} = 5$ monotonically shrinks the feasible solution space, reducing optimal scores from 32 to 24 under \texttt{watson\_crick}, from 35 to 26 under \texttt{wobble}, and from 85 to 62 under \texttt{weighted\_hbonds}.
+  \item \textbf{Biophysical Selectivity of Weighted Scoring:} At $L_{\min} = 3$, \texttt{wobble} forms 28 total pairs (13 G-C, 12 A-U, 3 G-U), whereas \texttt{weighted\_hbonds} selects 26 total pairs with 16 G-C, 9 A-U, and only 1 G-U pair (score 67). By weighting G-C pairs ($+3$) above A-U ($+2$) and G-U ($+1$), the weighted variant sacrifices two low-stability pairs to lock in three additional high-stability G-C pairs, closely mirroring thermodynamic stabilization.
+\end{enumerate}
+
+\subsection{Empirical Runtime Scaling Analysis}
+To validate our $O(n^3)$ complexity derivation empirically, we benchmarked random RNA sequences from $n = 10$ to $n = 100$ (5 independent sequences per length, \texttt{weighted\_hbonds}, $L_{\min} = 3$). Table~\ref{tab:runtime} and Fig.~\ref{fig:runtime_scaling} show that measured runtimes rise from 0.084~ms at $n = 10$ to 13.766~ms at $n = 100$. Fitting $t(n) = c \cdot n^3$ via ordinary least squares yields $c = 1.416 \times 10^{-5}~\mathrm{ms/nt}^3$ with coefficient of determination $R^2 = 0.9932$. On the log-log plot (Fig.~\ref{fig:runtime_scaling}, right), small lengths ($n \le 20$) include fixed Python loop and matrix-allocation overhead (lowering the overall log-log slope to $2.63$), while the curve aligns tightly with the reference slope of $3.0$ across $n \in [40, 100]$ where cubic bifurcation iterations dominate.
+
+\begin{table}[t]
+\centering
+\caption{Empirical Runtime Benchmark vs. Fitted $c \cdot n^3$ ($c = 1.416 \times 10^{-5}$)}
+\label{tab:runtime}
+\begin{tabular}{@{}ccccc@{}}
+\toprule
+\textbf{Length $n$} & \textbf{Mean (ms)} & \textbf{Std (ms)} & \textbf{Min (ms)} & \textbf{Fitted $c n^3$ (ms)} \\
+\midrule
+10  & 0.084  & 0.037 & 0.038  & 0.014 \\
+20  & 0.195  & 0.070 & 0.152  & 0.113 \\
+30  & 0.666  & 0.165 & 0.425  & 0.382 \\
+40  & 0.928  & 0.078 & 0.837  & 0.906 \\
+50  & 1.891  & 0.444 & 1.572  & 1.770 \\
+60  & 2.915  & 0.229 & 2.673  & 3.058 \\
+70  & 4.973  & 0.877 & 3.876  & 4.856 \\
+80  & 8.272  & 1.283 & 6.715  & 7.248 \\
+90  & 10.090 & 0.939 & 8.743  & 10.321 \\
+100 & 13.766 & 1.546 & 12.634 & 14.157 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =============================================================================
+\section{Discussion and Limitations}
+% =============================================================================
+While our Bottom-Up Weighted Nussinov solver is mathematically exact and fast for short-to-medium RNAs ($n \le 150$), several biological and computational limitations merit discussion:
+
+\begin{enumerate}
+  \item \textbf{Absence of Thermodynamic Stacking and Loop Energies:} Even with hydrogen-bond weights, maximizing additive base-pair scores overlooks stabilizing $\pi$-$\pi$ stacking interactions between consecutive base pairs and destabilizing entropic penalties of hairpins, bulges, internal loops, and multibranch junctions. Consequently, Nussinov-based folding can over-predict isolated base pairs compared with Zuker's MFE model \cite{zuker1981optimal,turner2010nndb}.
+  \item \textbf{Exclusion of Pseudoknots:} The non-crossing constraint forbids biologically functional pseudoknots present in telomerase RNA, viral frameshifting signals, and certain ribozymes. Capturing general pseudoknots via exact DP increases time complexity from $O(n^3)$ to $O(n^6)$ \cite{rivas1999dynamic}.
+  \item \textbf{Cubic Scaling on Long Transcripts:} Although $n = 100$ completes in 13.8~ms in pure Python, cubic growth implies that folding a 2,000-nt messenger RNA would require roughly $8,000\times$ more operations ($\approx 110$~seconds in pure Python and 32~MB for a 64-bit DP matrix), limiting interactive analysis of full-length mRNAs without compiled acceleration or local-window constraints.
+\end{enumerate}
+
+\textbf{Future Improvements:} Natural extensions of this work include (i) replacing additive pair weights with full Turner nearest-neighbor MFE recurrences using separate stem ($V$), loop, and multiloop ($W$, $WM$) DP tables \cite{zuker1981optimal,lorenz2011viennarna}; (ii) implementing McCaskill's partition-function algorithm to compute base-pairing probability matrices rather than a single point-estimate structure; (iii) integrating suboptimal structure enumeration to reveal alternative folding states; and (iv) accelerating the inner cubic loop with Cython, Numba, or C++ bindings for kilobase-scale RNA analysis.
+
+% =============================================================================
+% References
+% =============================================================================
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
