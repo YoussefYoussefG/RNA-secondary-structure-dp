@@ -1,0 +1,505 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+
+% Modern, clean, human-crafted Metropolis theme (built into Overleaf TeX Live)
+\usetheme[progressbar=frametitle,numbering=fraction,block=fill]{metropolis}
+
+% Clean typography compatible with Overleaf default pdfLaTeX
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usepackage{hyperref}
+
+% Custom academic biomedical palette: Deep Cairo Navy + Biomedical Teal + Warm Amber
+\definecolor{CairoNavy}{HTML}{0F2C59}
+\definecolor{BioTeal}{HTML}{0D9488}
+\definecolor{WarmAmber}{HTML}{D97706}
+\definecolor{SoftSlate}{HTML}{F1F5F9}
+\definecolor{DarkInk}{HTML}{1E293B}
+\definecolor{MutedGray}{HTML}{64748B}
+
+\setbeamercolor{palette primary}{bg=CairoNavy,fg=white}
+\setbeamercolor{frametitle}{bg=CairoNavy,fg=white}
+\setbeamercolor{progress bar}{fg=BioTeal,bg=SoftSlate}
+\setbeamercolor{alerted text}{fg=WarmAmber}
+\setbeamercolor{structure}{fg=CairoNavy}
+\setbeamercolor{normal text}{fg=DarkInk,bg=white}
+\setbeamercolor{block title}{bg=CairoNavy,fg=white}
+\setbeamercolor{block body}{bg=SoftSlate,fg=DarkInk}
+\setbeamercolor{block title alerted}{bg=WarmAmber,fg=white}
+\setbeamercolor{block body alerted}{bg=SoftSlate,fg=DarkInk}
+\setbeamercolor{block title example}{bg=BioTeal,fg=white}
+\setbeamercolor{block body example}{bg=SoftSlate,fg=DarkInk}
+
+\setbeamertemplate{itemize item}{\color{BioTeal}$\blacktriangleright$}
+\setbeamertemplate{itemize subitem}{\color{CairoNavy}$\bullet$}
+\setbeamertemplate{footline}[frame number]
+
+% Subtle footer with course & Team 4 branding on content slides
+\setbeamertemplate{frame footer}{SBES 252 (Project 2) \textbar{} Team 4 \textbar{} Cairo University}
+
+\graphicspath{{./}{presentation/}}
+
+% Helper for logos with safe fallback
+\newcommand{\slidelogo}[2]{%
+  \IfFileExists{#1}{%
+    \includegraphics[height=1.35cm,keepaspectratio]{#1}%
+  }{%
+    \fbox{\scriptsize #2}%
+  }%
+}
+
+\title{RNA Secondary Structure Prediction Using Dynamic Programming}
+\subtitle{Nussinov \& Weighted Nussinov Bottom-Up Interval DP}
+\author{Team 4: Omar Nasser (1210267) \and Youssef Waseem (1210345) \and Youssef Gamal (2200005) \and Seif Al Shaer (1200324)}
+\institute{Systems and Biomedical Engineering Department (SBES), Faculty of Engineering, Cairo University}
+\date{SBES 252: Dynamic Programming in Biomedical Applications \textbar{} Project 2}
+
+\begin{document}
+
+% =============================================================================
+% SLIDE 1: Custom Clean Title Slide with University & Faculty Logos
+% =============================================================================
+\begin{frame}[plain]
+  % Top logo bar
+  \noindent\begin{minipage}[c]{0.16\textwidth}
+    \centering
+    \slidelogo{assets/university_logo.png}{Cairo Univ.}
+  \end{minipage}%
+  \hfill%
+  \begin{minipage}[c]{0.66\textwidth}
+    \centering
+    {\small\bfseries\color{CairoNavy} Cairo University}\\[1pt]
+    {\scriptsize\color{MutedGray} Faculty of Engineering \textbullet{} Systems and Biomedical Engineering Department (SBES)}\\[1pt]
+    {\scriptsize\bfseries\color{BioTeal} SBES 252: Dynamic Programming in Biomedical Applications (Project 2)}
+  \end{minipage}%
+  \hfill%
+  \begin{minipage}[c]{0.16\textwidth}
+    \centering
+    \slidelogo{assets/faculty_logo.png}{Engineering}
+  \end{minipage}
+
+  \vspace{0.25cm}
+  {\color{BioTeal}\hrule height 1.2pt}
+  \vspace{0.55cm}
+
+  % Main Title & Subtitle
+  {\LARGE\bfseries\color{CairoNavy} RNA Secondary Structure Prediction\\Using Dynamic Programming\par}
+  \vspace{0.22cm}
+  {\large\color{BioTeal} Bottom-Up Nussinov \& Weighted Nussinov Interval DP Engine\par}
+
+  \vspace{0.55cm}
+
+  % Clean Team 4 Card
+  \begin{tikzpicture}
+    \node[fill=SoftSlate, draw=CairoNavy!25, rounded corners=4pt, inner sep=9pt, text width=0.94\textwidth] {%
+      {\small\bfseries\color{CairoNavy} Team 4 Members}\\[4pt]
+      \begin{tabular}{@{}p{0.46\textwidth}p{0.46\textwidth}@{}}
+        {\small\textbf{Omar Nasser}} {\footnotesize\color{MutedGray}(Code: 1210267)} &
+        {\small\textbf{Youssef Waseem}} {\footnotesize\color{MutedGray}(Code: 1210345)} \\[3pt]
+        {\small\textbf{Youssef Gamal}} {\footnotesize\color{MutedGray}(Code: 2200005)} &
+        {\small\textbf{Seif Al Shaer}} {\footnotesize\color{MutedGray}(Code: 1200324)} \\
+      \end{tabular}
+    };
+  \end{tikzpicture}
+\end{frame}
+
+% =============================================================================
+% SLIDE 2: Presentation Roadmap
+% =============================================================================
+\begin{frame}{Presentation Roadmap}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{1. Biomedical Context \& Formulation}
+        \small
+        \begin{itemize}
+          \item Why RNA folding drives biological function
+          \item Classic vs. modern folding landscape
+          \item Constraints, scoring modes, and DP suitability
+        \end{itemize}
+      \end{block}
+      \vspace{0.12cm}
+      \begin{block}{2. Interval DP Engine \& Proofs}
+        \small
+        \begin{itemize}
+          \item 4-case recurrence and diagonal fill order
+          \item Cell-by-cell walkthrough (\texttt{GGGAAAUCC})
+          \item Strong induction proof and $O(n^3)$ complexity
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{exampleblock}{3. Experiments \& Verification}
+        \small
+        \begin{itemize}
+          \item Curated biological RNAs (hairpin to tRNA)
+          \item 432-trial brute-force optimality proof (100\%)
+          \item Scoring sensitivity and $O(n^3)$ scaling ($R^2 = 0.9932$)
+        \end{itemize}
+      \end{exampleblock}
+      \vspace{0.12cm}
+      \begin{alertblock}{4. Interactive App \& Future Outlook}
+        \small
+        \begin{itemize}
+          \item 4-tab Streamlit workbench architecture
+          \item Biological and computational limitations
+          \item Future thermodynamic extensions \& Live Demo
+        \end{itemize}
+      \end{alertblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =============================================================================
+% SLIDE 3: Biomedical Motivation & Related Work
+% =============================================================================
+\begin{frame}{Biomedical Motivation \& Related Work}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.52\textwidth}
+      \textbf{\color{CairoNavy}Why RNA Secondary Structure Matters}
+      \begin{itemize}
+        \item Cellular RNA is predominantly \textbf{single-stranded} and folds back onto itself via intramolecular hydrogen bonds (\textbf{G--C}, \textbf{A--U}, and wobble \textbf{G--U}).
+        \item Secondary structure motifs directly determine biological function:
+          \begin{itemize}
+            \item \textbf{Pre-miRNA hairpins:} Required for Dicer recognition in gene silencing.
+            \item \textbf{tRNA cloverleafs:} Essential for accurate ribosome decoding.
+          \end{itemize}
+        \item Lab methods (X-ray crystallography, NMR, Cryo-EM) are \textbf{slow and expensive} compared with RNA sequencing, making computational prediction vital.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \begin{block}{Evolution of Folding Methods}
+        \footnotesize
+        \begin{itemize}
+          \item \textbf{Nussinov (1978, 1980):} Exact base-pair maximization via $O(n^3)$ interval DP.
+          \item \textbf{Zuker \& Stiegler (1981):} Minimum Free Energy (MFE) using nearest-neighbor thermodynamics (\textit{Mfold}, \textit{ViennaRNA 2.0}).
+          \item \textbf{Rivas \& Eddy (1999):} Exact pseudoknot DP at $O(n^6)$ time, $O(n^4)$ space.
+          \item \textbf{MXfold2 (2021):} Deep learning integrated with exact DP inference.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =============================================================================
+% SLIDE 4: Formal Problem Definition & Scoring Modes
+% =============================================================================
+\begin{frame}{Formal Problem Definition \& Scoring Modes}
+  Given RNA sequence $S = s_0 s_1 \cdots s_{n-1} \in \{\mathrm{A}, \mathrm{U}, \mathrm{C}, \mathrm{G}\}^n$, find a base-pair set $M$ maximizing:
+  \[\mathrm{OPT}(S) = \max_{M \in \mathcal{V}(S, w, L_{\min})} \sum_{(i, j) \in M} w(s_i, s_j)\]
+
+  \vspace{-0.15cm}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.49\textwidth}
+      \begin{block}{4 Structural Constraints}
+        \small
+        \begin{enumerate}
+          \item \textbf{Monogamy:} Each base pairs at most once.
+          \item \textbf{Valid Pairs:} $w(s_i, s_j) > 0$ under chosen mode.
+          \item \textbf{Min Hairpin Loop:} $j - i > L_{\min}$ (default $L_{\min} = 3$, avoiding steric clash).
+          \item \textbf{Non-Crossing:} No pseudoknots ($i_1 < i_2 < j_1 < j_2$ forbidden).
+        \end{enumerate}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{\color{CairoNavy}Three Configurable Scoring Modes}
+      \vspace{0.15cm}
+      \small
+      \begin{tabular}{@{}lccc@{}}
+        \toprule
+        \textbf{Mode} & \textbf{G--C} & \textbf{A--U} & \textbf{G--U} \\
+        \midrule
+        \texttt{watson\_crick}    & 1 & 1 & 0 \\
+        \texttt{wobble}           & 1 & 1 & 1 \\
+        \texttt{weighted\_hbonds} & \textbf{3} & \textbf{2} & \textbf{1} \\
+        \bottomrule
+      \end{tabular}
+      \vspace{0.25cm}
+
+      \footnotesize
+      \color{MutedGray}Weighted H-bonds models relative thermodynamic stability: triple H-bond \textbf{G--C} $>$ double H-bond \textbf{A--U} $>$ wobble \textbf{G--U}.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =============================================================================
+% SLIDE 5: Dynamic Programming Formulation
+% =============================================================================
+\begin{frame}{Bottom-Up Interval Dynamic Programming Formulation}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.40\textwidth}
+      \textbf{\color{CairoNavy}Why DP Applies}
+      \small
+      \begin{itemize}
+        \item \textbf{Optimal Substructure:} Non-crossing pairs split $S[i..j]$ into independent subintervals.
+        \item \textbf{Overlapping Subproblems:} Only $\Theta(n^2)$ intervals instead of exponential branching.
+      \end{itemize}
+      \vspace{0.1cm}
+      \begin{exampleblock}{Base Cases \& Fill Order}
+        \footnotesize
+        \textbf{Base:} $\mathrm{dp}[i][j] = 0$ if $j - i \le L_{\min}$ or $i \ge j$.\\[3pt]
+        \textbf{Fill:} Diagonal order by increasing span $s = j - i$ from $L_{\min}+1$ to $n - 1$.
+      \end{exampleblock}
+    \end{column}
+    \begin{column}{0.57\textwidth}
+      \begin{block}{4-Case Interval DP Recurrence}
+        \footnotesize
+        Let $\mathrm{dp}[i][j]$ be the max pairing score on $S[i..j]$:
+        \[\mathrm{dp}[i][j] = \max
+        \begin{cases}
+          \mathrm{dp}[i+1][j] & \text{($i$ unpaired)}\\[2pt]
+          \mathrm{dp}[i][j-1] & \text{($j$ unpaired)}\\[2pt]
+          \mathrm{dp}[i+1][j-1] + w(s_i, s_j) & \text{(valid pair)}\\[2pt]
+          \max_{i < k < j}\bigl(\mathrm{dp}[i][k] + \mathrm{dp}[k+1][j]\bigr) & \text{(bifurcate)}
+        \end{cases}\]
+      \end{block}
+      \vspace{0.1cm}
+      \footnotesize
+      \textbf{Iterative Backtracking:} Uses an explicit stack (no recursion limit), logging \texttt{PAIR}, \texttt{SKIP\_LEFT}, \texttt{SKIP\_RIGHT}, \texttt{BIFURCATE}, and \texttt{BASE\_CASE} steps to reconstruct sorted pairs and dot-bracket notation.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =============================================================================
+% SLIDE 6: Cell-by-Cell Walkthrough (9-nt Teaching Example)
+% =============================================================================
+\begin{frame}{Algorithm Walkthrough: Teaching Example (\texttt{GGGAAAUCC})}
+  \begin{columns}[c,totalwidth=\textwidth]
+    \begin{column}{0.53\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.76\textheight,keepaspectratio]{figures/fig1_dp_table_trace.png}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \textbf{\color{CairoNavy}Weighted H-Bonds ($L_{\min}=3$)}
+      \begin{enumerate}
+        \small
+        \item \textbf{Span 4:} $(2:\mathrm{G}, 6:\mathrm{U})$ forms wobble pair $\Rightarrow \mathrm{dp}[2][6] = 1$.
+        \item \textbf{Span 6:} $(1:\mathrm{G}, 7:\mathrm{C})$ adds $+3 \Rightarrow \mathrm{dp}[1][7] = 1 + 3 = 4$.
+        \item \textbf{Span 8:} $(0:\mathrm{G}, 8:\mathrm{C})$ adds $+3 \Rightarrow \mathrm{dp}[0][8] = 4 + 3 = \mathbf{7}$.
+        \item \textbf{Backtrack:} $(0,8) \to (1,7) \to (2,6) \to (3,5)$ base case.
+      \end{enumerate}
+      \vspace{0.1cm}
+      \begin{alertblock}{Mode Comparison ($n=9$)}
+        \footnotesize
+        \texttt{watson\_crick}: \texttt{((.....))} (Score \textbf{2})\\
+        \texttt{wobble}: \texttt{(((...)))} (Score \textbf{3})\\
+        \texttt{weighted\_hbonds}: \texttt{(((...)))} (Score \textbf{7})
+      \end{alertblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =============================================================================
+% SLIDE 7: Correctness Proof & Complexity Analysis
+% =============================================================================
+\begin{frame}{Correctness Proof \& Complexity Analysis}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Correctness (Strong Induction on $L = j - i$)}
+        \small
+        \begin{itemize}
+          \item \textbf{Base ($L \le L_{\min}$):} No pair satisfies $v - u > L_{\min}$, so $\mathrm{dp}[i][j] = 0 = \mathrm{OPT}(i,j)$.
+          \item \textbf{Feasibility ($\mathrm{dp} \le \mathrm{OPT}$):} All 4 transitions build valid non-crossing structures from shorter intervals.
+          \item \textbf{Optimality ($\mathrm{OPT} \le \mathrm{dp}$):} In any optimal $M^*$, either $i$ or $j$ is unpaired, $(i,j) \in M^*$, or $i$ pairs with some $k \in (i,j)$ cleanly splitting $M^*$ into $[i..k]$ and $[k+1..j]$.
+          \item \textbf{Backtracking:} Additive weights telescope to $\mathrm{dp}[0][n-1]$ with $O(n)$ stack verification.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{exampleblock}{Time \& Space Complexity}
+        \footnotesize
+        Exact inner bifurcation loop iterations:
+        \[T_{\text{bif}}(n) = \sum_{s=L_{\min}+1}^{n-1} (n-s)(s-1) \le \frac{n^3 - n}{6} = \Theta(n^3)\]
+        \small
+        \begin{itemize}
+          \item \textbf{DP Table Fill:} $O(n^3)$ time
+          \item \textbf{DP Matrix Memory:} $O(n^2)$ space
+          \item \textbf{Backtracking:} $O(n)$ (stems) to $O(n^2)$ (bifurcations)
+          \item \textbf{vs. Brute Force:} Cuts exponential Motzkin space ($\Omega(c^n)$) down to polynomial time!
+        \end{itemize}
+      \end{exampleblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =============================================================================
+% SLIDE 8: Software Architecture & Interactive Streamlit App
+% =============================================================================
+\begin{frame}{System Architecture \& 4-Tab Streamlit Workbench}
+  \textbf{\color{CairoNavy}Modular Python Architecture:}
+  \texttt{nussinov\_dp.py} $\rightarrow$ \texttt{datasets.py} $\rightarrow$ \texttt{visualizations.py} $\rightarrow$ \texttt{experiments.py} $\rightarrow$ \texttt{app.py}
+
+  \vspace{0.25cm}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Tab 1: Solver \& Visualizers}
+        \footnotesize
+        Manual input, curated biological presets, and \texttt{.fasta}/\texttt{.txt} uploader. Live metrics, aligned dot-bracket fold, 2D Arc Diagram, and DP Heatmap.
+      \end{block}
+      \vspace{0.18cm}
+      \begin{block}{Tab 2: DP Table \& Trace Log}
+        \footnotesize
+        Color-coded numeric upper-triangular DP table (auto window-slicing for $n > 40$) plus step-by-step backtracking trace table.
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{exampleblock}{Tab 3: Edge-Case Validator}
+        \footnotesize
+        One-click automated validation of all 11 core + edge cases with pass/fail indicators and descriptive input error handling (including DNA \texttt{T $\to$ U} toggle).
+      \end{exampleblock}
+      \vspace{0.18cm}
+      \begin{exampleblock}{Tab 4: Parameter \& $O(n^3)$ Benchmark}
+        \footnotesize
+        Side-by-side comparison across all 3 scoring modes and $L_{\min} \in [0..6]$, plus a live runtime scaling benchmark against $c \cdot n^3$.
+      \end{exampleblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =============================================================================
+% SLIDE 9: Core Experimental Results & 2D Hairpin Arc Diagram
+% =============================================================================
+\begin{frame}{Core Folding Results \& 2D Hairpin Structure}
+  \centering
+  \includegraphics[width=0.90\textwidth,height=0.42\textheight,keepaspectratio]{figures/fig2_arc_diagram.png}
+
+  \vspace{0.18cm}
+  \footnotesize
+  \begin{tabular}{@{}lcccccc@{}}
+    \toprule
+    \textbf{Curated Sequence} & \textbf{$n$} & \textbf{Mode} & \textbf{Score} & \textbf{Pairs (GC/AU/GU)} & \textbf{Bifs} & \textbf{Time} \\
+    \midrule
+    Small Teaching (\texttt{GGGAAAUCC}) & 9  & \texttt{weighted\_hbonds} & 7  & 3 (2/0/1)  & 0 & 0.04 ms \\
+    Classic Hairpin Stem-Loop           & 24 & \texttt{watson\_crick}    & 9  & 9 (6/3/0)  & 0 & 0.75 ms \\
+    Two-Hairpin Bifurcation             & 28 & \texttt{watson\_crick}    & 8  & 8 (8/0/0)  & 1 & 1.10 ms \\
+    Pre-miRNA Hairpin (\textit{let-7})  & 60 & \texttt{weighted\_hbonds} & 49 & 20 (9/11/0)& 2 & 6.71 ms \\
+    Yeast $\mathrm{tRNA}^{\mathrm{Phe}}$ & 76 & \texttt{weighted\_hbonds} & 67 & 26 (16/9/1)& 1 & 6.81 ms \\
+    \bottomrule
+  \end{tabular}
+\end{frame}
+
+% =============================================================================
+% SLIDE 10: Parameter Sensitivity Analysis
+% =============================================================================
+\begin{frame}{Parameter Sensitivity Analysis: Yeast $\mathrm{tRNA}^{\mathrm{Phe}}$ ($n = 76$ nt)}
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.56\textheight,keepaspectratio]{figures/fig3_param_comparison.png}
+
+  \vspace{0.15cm}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.48\textwidth}
+      \footnotesize
+      \textbf{\color{CairoNavy}1. Monotonic Steric Trade-off:} Increasing $L_{\min}$ from $0 \to 5$ shrinks feasible pairings monotonically (score drops $85 \to 62$ in \texttt{weighted\_hbonds}, $32 \to 24$ in \texttt{watson\_crick}).
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \footnotesize
+      \textbf{\color{BioTeal}2. Biophysical G--C Selectivity:} At $L_{\min}=3$, \texttt{wobble} forms 28 pairs (13 G--C, 3 G--U), while \texttt{weighted\_hbonds} selects 26 pairs with \textbf{16 G--C} and only \textbf{1 G--U}, favoring stronger helices.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =============================================================================
+% SLIDE 11: Edge-Case Validation & Brute-Force Stress Testing
+% =============================================================================
+\begin{frame}{Edge-Case Validation \& Brute-Force Optimality Stress Test}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.55\textwidth}
+      \textbf{\color{CairoNavy}Input Validation \& Edge-Case Suite (11/11 Pass)}
+      \vspace{0.18cm}
+      \scriptsize
+      \setlength{\tabcolsep}{4pt}
+      \begin{tabular}{@{}llc@{}}
+        \toprule
+        \textbf{Scenario} & \textbf{Verified Behavior} & \textbf{Status} \\
+        \midrule
+        Empty (\texttt{""}) & Raises \texttt{ValueError} & \textbf{\color{BioTeal}PASS} \\
+        Invalid (\texttt{AUGX12}) & Lists invalid \texttt{'1','2','X'} & \textbf{\color{BioTeal}PASS} \\
+        Short (\texttt{AUG}, $L_{\min}{=}3$) & Score 0, \texttt{...} & \textbf{\color{BioTeal}PASS} \\
+        Poly-A (\texttt{AAAAAAAA}) & Score 0, \texttt{........} & \textbf{\color{BioTeal}PASS} \\
+        DNA strict (\texttt{ATGCGTAC}) & Error + \texttt{T $\to$ U} hint & \textbf{\color{BioTeal}PASS} \\
+        DNA convert (\texttt{ATGCGTAC}) & \texttt{T $\to$ U} (\texttt{AUGCGUAC}) & \textbf{\color{BioTeal}PASS} \\
+        \bottomrule
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \begin{exampleblock}{Exhaustive Brute-Force Oracle}
+        \small
+        Independent zero-memoization solver (\texttt{tests/test\_nussinov.py}):
+        \begin{itemize}
+          \item \textbf{432 random RNA trials} ($n = 1 \dots 12$)
+          \item All \textbf{3 scoring modes} $\times$ \textbf{4 loop lengths} ($L_{\min} \in \{0,1,2,3\}$)
+          \item \textbf{432 / 432 = 100\% exact match} with Bottom-Up DP
+          \item Full \texttt{pytest -v}: \textbf{32 / 32 passed} in 3.29 s
+        \end{itemize}
+      \end{exampleblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =============================================================================
+% SLIDE 12: Empirical Runtime Scaling vs. Theoretical O(n^3)
+% =============================================================================
+\begin{frame}{Empirical Runtime Scaling vs. Theoretical $O(n^3)$}
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.58\textheight,keepaspectratio]{figures/fig4_runtime_scaling.png}
+
+  \vspace{0.15cm}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.32\textwidth}
+      \centering
+      {\large\bfseries\color{CairoNavy} $R^2 = 0.9932$}\\[-1pt]
+      {\scriptsize Least-squares fit to $c \cdot n^3$}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \centering
+      {\large\bfseries\color{BioTeal} $0.08 \to 13.77\text{ ms}$}\\[-1pt]
+      {\scriptsize Mean time for $n = 10 \to 100$ (5 repeats)}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \centering
+      {\large\bfseries\color{WarmAmber} Slope $\to 3.0$}\\[-1pt]
+      {\scriptsize Log-log convergence on $n \in [40, 100]$}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =============================================================================
+% SLIDE 13: Limitations, Future Work & Live Demo / Q&A
+% =============================================================================
+\begin{frame}{Limitations, Future Work \& Live Demo}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{alertblock}{Current Limitations}
+        \small
+        \begin{itemize}
+          \item \textbf{Thermodynamics:} Additive weights ignore base-stacking ($\pi$--$\pi$) and loop entropic penalties (Zuker MFE model).
+          \item \textbf{No Pseudoknots:} Non-crossing assumption excludes crossing motifs (exact DP requires $O(n^6)$).
+          \item \textbf{Long mRNAs:} Pure Python $O(n^3)$ slows on kilobase-scale sequences ($n > 1{,}000$).
+        \end{itemize}
+      \end{alertblock}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{exampleblock}{Future Improvements}
+        \small
+        \begin{itemize}
+          \item Full \textbf{Turner nearest-neighbor MFE} tables ($V$, $W$, $WM$ matrices).
+          \item \textbf{McCaskill partition function} for base-pair probability heatmaps.
+          \item \textbf{Cython / Numba / C++} acceleration for kilobase-length transcripts.
+        \end{itemize}
+      \end{exampleblock}
+    \end{column}
+  \end{columns}
+
+  \vspace{0.35cm}
+  \begin{tikzpicture}
+    \node[fill=CairoNavy, rounded corners=4pt, inner sep=8pt, text width=0.95\textwidth, align=center] {%
+      {\normalsize\bfseries\color{white} Thank You! \quad|\quad Live Streamlit Demo \& Questions}\\[3pt]
+      {\footnotesize\color{SoftSlate} Code, Tests \& IEEE Report: \texttt{github.com/YoussefYoussefG/RNA-secondary-structure-dp}}
+    };
+  \end{tikzpicture}
+\end{frame}
+
+\end{document}
